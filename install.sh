@@ -15,7 +15,7 @@ common_packages="base-devel clang gdb python ntfs-3g openssh xdg-utils man-db ma
 xorg_packages="xorg-server xorg-xwininfo xorg-xinit xorg-xprop xorg-xrandr xorg-xdpyinfo
     xclip xdotool xbindkeys xterm feh maim picom xorg-xset xss-lock"
 
-wayland_packages="wayland wayland-protocols wlroots0.19 foot fuzzel wl-clipboard fcft
+wayland_packages="wayland wayland-protocols wlroots0.20 scenefx foot fuzzel wl-clipboard fcft
     pixman tllist hypridle hyprlock nwg-look swaybg grim slurp imv"
 
 common_aur_packages="breeze-snow-cursor-theme htop-vim dashbinsh networkmanager-dmenu-git
