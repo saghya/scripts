@@ -16,7 +16,7 @@ xorg_packages="xorg-server xorg-xwininfo xorg-xinit xorg-xprop xorg-xrandr xorg-
     xclip xdotool xbindkeys xterm feh maim picom xorg-xset xss-lock"
 
 wayland_packages="wayland wayland-protocols wlroots0.20 scenefx foot fuzzel wl-clipboard fcft
-    pixman tllist hypridle hyprlock nwg-look swaybg grim slurp imv"
+    pixman tllist hypridle hyprlock nwg-look swaybg grim slurp imv yazi"
 
 common_aur_packages="breeze-snow-cursor-theme htop-vim dashbinsh networkmanager-dmenu-git
     dmenu-bluetooth catppuccin-gtk-theme-mocha kvantum-theme-catppuccin-git
