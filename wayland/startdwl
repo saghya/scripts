@@ -1,7 +1,7 @@
 #!/bin/sh
 
 scripts=$HOME/.local/scripts
-dwl_build=$HOME/Documents/codex/dwl-blocks
+dwl_build=$HOME/.local/src/dwl
 export BLOCK_BUTTON=
 export PATH="$scripts/wayland:$scripts:$PATH"
 export DWL_BLOCK_ACTION="$scripts/wayland/blocks/block-action"
