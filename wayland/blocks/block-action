@@ -1,0 +1,55 @@
+#!/bin/sh
+
+scripts=$HOME/.local/scripts
+export BLOCK_BUTTON=$2
+
+case "$1:$2" in
+    2:1|3:1|5:1)
+        DWL_MENU_OUTPUT=$3
+        DWL_MENU_MARGIN=$4
+        DWL_MENU_ANCHOR=$5
+        PATH=$scripts/wayland/helpers:$PATH
+        export DWL_MENU_OUTPUT DWL_MENU_MARGIN DWL_MENU_ANCHOR PATH
+        ;;
+esac
+
+case "$1:$2" in
+    0:1) exec foot --app-id="wiremix-status-$4-$3" wiremix ;;
+    0:2|0:3) exec sh "$scripts/xorg/blocks/sb-volume" >/dev/null ;;
+    1:2)
+        read -r battery < /sys/class/power_supply/BAT0/capacity || exit
+        exec dunstify -r 5555 -u 0 -t 1000 "Battery at $battery%"
+        ;;
+    2:1)
+        exec networkmanager_dmenu --config "${XDG_CONFIG_HOME:-$HOME/.config}/networkmanager-dmenu/fuzzel.ini"
+        ;;
+    2:2)
+        connection=$(nmcli -t -f name connection show --active | head -n 1)
+        exec dunstify -r 5555 -u 0 "Connected to: $connection"
+        ;;
+    3:1)
+        if command -v dmenu-bluetooth >/dev/null 2>&1; then
+            export DMENU_BLUETOOTH_LAUNCHER='fuzzel --dmenu'
+            exec dmenu-bluetooth
+        fi
+        devices=$(bluetoothctl devices Paired | sed 's/^Device //')
+        [ -n "$devices" ] || exec dunstify -r 5555 "No paired Bluetooth devices"
+        device=$(printf '%s\n' "$devices" | fuzzel --dmenu) || exit 0
+        address=${device%% *}
+        case "$address" in
+            ??:??:??:??:??:??) ;;
+            *) exit 0 ;;
+        esac
+        if bluetoothctl info "$address" | grep -q 'Connected: yes'; then
+            exec bluetoothctl disconnect "$address"
+        fi
+        exec bluetoothctl connect "$address"
+        ;;
+    3:2)
+        device=$(bluetoothctl devices Connected | cut -d ' ' -f 3- | head -n 1)
+        [ -n "$device" ] || exec dunstify -r 5555 "No bluetooth device connected"
+        exec dunstify -r 5555 "Connected to: $device"
+        ;;
+    4:1) exec sh "$scripts/xorg/blocks/sb-date" >/dev/null ;;
+    5:1) exec sh "$scripts/wayland/fuzzel-powermenu" ;;
+esac

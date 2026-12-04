@@ -8,8 +8,9 @@
 
 FILE=$HOME/.todo
 touch "$FILE"
+set -- --override=main.hide-prompt=no "$@"
 
-CMD=$(fuzzel --dmenu --minimal-lines "$@" < "$FILE")
+CMD=$("$HOME/.local/scripts/wayland/helpers/fuzzel" --dmenu "$@" < "$FILE")
 while [ -n "$CMD" ]; do
  	if grep -q "^$CMD\$" "$FILE"; then
 		grep -v "^$CMD\$" "$FILE" > "$FILE.$$"
@@ -20,7 +21,7 @@ while [ -n "$CMD" ]; do
 		HEIGHT=$(( HEIGHT + 1 ))
  	fi
 
-	CMD=$(fuzzel --dmenu --minimal-lines "$@" < "$FILE")
+	CMD=$("$HOME/.local/scripts/wayland/helpers/fuzzel" --dmenu "$@" < "$FILE")
 done
 
 exit 0

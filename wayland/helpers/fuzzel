@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+
+import os
+import shutil
+import subprocess
+import sys
+import unicodedata
+
+
+def columns(text):
+    return sum(
+        2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+        for char in text.expandtabs(8)
+        if unicodedata.category(char) not in ("Mn", "Me", "Cf")
+    )
+
+
+def main():
+    env = os.environ
+    helper_dir = os.path.dirname(os.path.realpath(__file__))
+    search_path = os.pathsep.join(
+        directory for directory in os.get_exec_path()
+        if os.path.realpath(directory or ".") != helper_dir
+    )
+    fuzzel = shutil.which("fuzzel", path=search_path)
+    if not fuzzel:
+        sys.exit("fuzzel not found in PATH")
+    output = env.get("DWL_MENU_OUTPUT")
+    args = [fuzzel]
+    prompt = "> "
+    placeholder = ""
+    options = iter(sys.argv[1:])
+    list_menu = any(option in ("-d", "--dmenu", "--dmenu0") for option in sys.argv[1:]) and not any(
+        option.split("=", 1)[0] == "--prompt-only" for option in sys.argv[1:]
+    )
+    for option in options:
+        key, equals, value = option.partition("=")
+        if option == "-i":
+            # dmenu-bluetooth requests case-insensitive matching by default.
+            continue
+        if key in ("--width", "-w", "--prompt", "-p", "--placeholder"):
+            if not equals:
+                value = next(options)
+            if key in ("-w", "--width"):
+                if not list_menu:
+                    args.extend((key, value))
+                continue
+            if key == "--placeholder":
+                placeholder = value
+            else:
+                prompt = value
+            args.extend((key, value))
+            continue
+        args.append(option)
+
+    if output:
+        args.extend((
+            "--override=main.namespace=dwl-status-menu",
+            f"--override=main.output={output}",
+            f"--anchor={env['DWL_MENU_ANCHOR']}",
+            f"--x-margin={env['DWL_MENU_MARGIN']}",
+            "--y-margin=0",
+        ))
+    if not list_menu:
+        os.execv(args[0], args)
+
+    data = sys.stdin.buffer.read()
+    separator = b"\0" if "--dmenu0" in args else b"\n"
+    width = max(
+        (columns(entry.decode("utf-8", errors="replace").rstrip()) for entry in data.split(separator)),
+        default=0,
+    )
+    if width and "--hide-prompt" not in args and "--override=main.hide-prompt=no" not in args:
+        # An empty list can be an input prompt, such as a Wi-Fi passphrase.
+        args.append("--hide-prompt")
+    if "--hide-prompt" not in args:
+        width = max(width, columns(prompt) + max(1, columns(placeholder.rstrip())))
+    if "--minimal-lines" not in args:
+        args.append("--minimal-lines")
+    args.append(f"--width={max(1, width)}")
+
+    # Keep input byte-for-byte so callers receive the exact selected entry.
+    result = subprocess.run(args, input=data)
+    return result.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

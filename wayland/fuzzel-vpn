@@ -40,7 +40,7 @@ if [ -z "$VPN_NAME" ]; then
 fi
 
 CHOICE=$(printf "Connect\nDisconnect\nStatus" \
-  | fuzzel --dmenu --minimal-lines -w 12)
+  | "$HOME/.local/scripts/wayland/helpers/fuzzel" --dmenu)
 
 case "$CHOICE" in
   "Connect")
