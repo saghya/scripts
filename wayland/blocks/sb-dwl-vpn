@@ -1,0 +1,26 @@
+#!/bin/sh
+
+case ${BLOCK_BUTTON:-} in
+    ''|2) ;;
+    *) exit 0 ;;
+esac
+
+units=$(systemctl list-units 'wg-quick@*.service' --state=active --plain --no-legend --no-pager) || exit 0
+profiles=$(printf '%s\n' "$units" | awk '
+    $1 ~ /^wg-quick@.+\.service$/ {
+        profile = $1
+        sub(/^wg-quick@/, "", profile)
+        sub(/\.service$/, "", profile)
+        printf "%s%s", separator, profile
+        separator = ", "
+    }
+')
+[ -n "$profiles" ] || exit 0
+
+case ${BLOCK_BUTTON:-} in
+    2) exec dunstify -u low -t 3000 "VPN connected" "$profiles" ;;
+    '') ;;
+esac
+
+printf '  '
+

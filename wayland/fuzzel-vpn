@@ -1,59 +1,75 @@
 #!/bin/sh
 #
-# ------------------------------------------------------------
-# WireGuard dmenu controller (wg-quick via systemd)
-# ------------------------------------------------------------
-#
-# REQUIREMENTS:
-#   wireguard-tools, systemd, dmenu, notify-send
-#
-# 1) WireGuard config
-#   Place your config at:
-#       /etc/wireguard/<vpn-name>.conf
-#
-#   Set permissions:
-#       sudo chmod 600 /etc/wireguard/<vpn-name>.conf
-#
-# 2) Passwordless control (sudoers, required for dmenu)
-#       sudo visudo -f /etc/sudoers.d/wireguard
-#
-#   Add:
-#       <username> ALL=(ALL) NOPASSWD: /usr/bin/systemctl start wg-quick@<vpn-name>
-#       <username> ALL=(ALL) NOPASSWD: /usr/bin/systemctl stop wg-quick@<vpn-name>
-#
-#   Then:
-#       sudo chmod 0440 /etc/sudoers.d/wireguard
-#
-#   Verify with:
-#       sudo -l
-#
-# 3) Set in this script:
-#       VPN_NAME="<vpn-name>"
+# Add exact NOPASSWD start and stop rules for each wg-quick profile
+# with visudo -f /etc/sudoers.d/wireguard.
 
-# ------------------------------------------------------------
-
-VPN_NAME="home"
-
-if [ -z "$VPN_NAME" ]; then
-    notify-send -t 5000 "VPN Error" "VPN_NAME is not set.\nSet VPN_NAME variable in the script."
+if ! permissions=$(LC_ALL=C sudo -n -l 2>/dev/null); then
+    notify-send -t 5000 "VPN Error" "Could not read passwordless VPN permissions."
     exit 1
 fi
 
-CHOICE=$(printf "Connect\nDisconnect\nStatus" \
-  | "$HOME/.local/scripts/wayland/helpers/fuzzel" --dmenu)
+profiles=$(printf '%s\n' "$permissions" | awk '
+    /^[[:space:]]*\([^)]*\)[[:space:]]+NOPASSWD:[[:space:]]/ {
+        sub(/^[[:space:]]*\([^)]*\)[[:space:]]+NOPASSWD:[[:space:]]+/, "")
+        count = split($0, commands, /,[[:space:]]*/)
+        for (i = 1; i <= count; i++) {
+            if (commands[i] ~ /^[[:space:]]*PASSWD:/)
+                break
+            if (commands[i] ~ /^\/usr\/bin\/systemctl (start|stop) wg-quick@[[:alnum:]_=+.-]+$/) {
+                split(commands[i], fields, " ")
+                profile = substr(fields[3], 10)
+                allowed[profile, fields[2]] = 1
+                names[profile] = 1
+            }
+        }
+    }
+    END {
+        for (profile in names)
+            if (allowed[profile, "start"] && allowed[profile, "stop"])
+                print profile
+    }
+' | LC_ALL=C sort)
 
-case "$CHOICE" in
-  "Connect")
-    sudo systemctl start wg-quick@$VPN_NAME &&
-    notify-send -t 1200 "VPN" "Connected ($VPN_NAME)"
-    ;;
-  "Disconnect")
-    sudo systemctl stop wg-quick@$VPN_NAME &&
-    notify-send -t 1200 "VPN" "Disconnected ($VPN_NAME)"
-    ;;
-  "Status")
-    STATUS="$(systemctl is-active wg-quick@$VPN_NAME)"
-    notify-send -t 1200 "VPN Status" "$STATUS"
-    ;;
+if [ -z "$profiles" ]; then
+    notify-send -t 5000 "VPN Error" "No profiles have passwordless start and stop permissions."
+    exit 1
+fi
+
+fuzzel="$HOME/.local/scripts/wayland/helpers/fuzzel"
+
+entries=$(printf '%s\n' "$profiles" | while IFS= read -r profile; do
+    if systemctl is-active --quiet "wg-quick@$profile"; then
+        printf '%s (connected)\n' "$profile"
+    else
+        printf '%s\n' "$profile"
+    fi
+done)
+
+choice=$(printf '%s\n' "$entries" |
+    "$fuzzel" --dmenu --only-match --pad-width \
+        --override=main.hide-prompt=no --prompt="Toggle VPN: ") || exit 0
+if ! printf '%s\n' "$entries" | grep -Fxq -- "$choice"; then
+    exit 0
+fi
+
+case "$choice" in
+    *" (connected)")
+        profile=${choice%' (connected)'}
+        operation=stop
+        action=disconnect
+        result=Disconnected
+        ;;
+    *)
+        profile=$choice
+        operation=start
+        action=connect
+        result=Connected
+        ;;
 esac
 
+if sudo -n /usr/bin/systemctl "$operation" "wg-quick@$profile"; then
+    notify-send -t 1200 "VPN" "$result ($profile)"
+else
+    notify-send -t 5000 "VPN Error" "Could not $action $profile."
+    exit 1
+fi
