@@ -173,28 +173,6 @@ git_packages() {
         else
             error "Error installing dwl"
         fi
-
-        # slstatus
-        if git clone https://git.suckless.org/slstatus ~/.local/src/slstatus; then
-            cd ~/.local/src/slstatus &&
-            printf "%s\n"                                           \
-                   "const unsigned int interval = 1000;"            \
-                   "static const char unknown_str[] = \"\";"        \
-                   "#define MAXLEN 2048"                            \
-                   ""                                               \
-                   "static const struct arg args[] = {"             \
-                   "    { run_command, \"%s\", \"sl-volume\" },"    \
-                   "    { run_command, \"%s\", \"sl-battery\" },"   \
-                   "    { run_command, \"%s\", \"sl-bluetooth\" }," \
-                   "    { run_command, \"%s\", \"sl-network\" },"   \
-                   "    { run_command, \"%s\", \"sl-date\" },"      \
-                   "};"                                             \
-                   "" > config.def.h
-            make
-            sudo make install
-        else
-            error "Error installing slstatus"
-        fi
     fi
 
     # afetch
