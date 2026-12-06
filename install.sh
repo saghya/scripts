@@ -285,8 +285,40 @@ services() {
     sudo usermod -a -G lp "$USER"
 
     # display manager
-    sudo systemctl enable ly@tty2.service
-    sudo systemctl disable getty@tty2.service
+    sudo systemctl enable ly@tty2.service || error "Error enabling Ly on tty2"
+    sudo systemctl disable getty@tty1.service getty@tty2.service || error "Error disabling getty on tty1 and tty2"
+}
+
+configure_quiet_grub() {
+    grub_defaults=/etc/default/grub
+    grub_config=/boot/grub/grub.cfg
+    quiet_flags='quiet loglevel=0 systemd.show_status=false rd.udev.log_level=3 udev.log_level=3 vt.global_cursor_default=0 console=null'
+    grub_default_line='^[[:blank:]]*GRUB_CMDLINE_LINUX_DEFAULT='
+    grub_quoted_line="${grub_default_line}\"[^\"]*\"[[:blank:]]*(#.*)?$"
+
+    if grep -Eq "$grub_quoted_line" "$grub_defaults"; then
+        # Replace existing console flags while preserving the resume device and other options.
+        sudo sed -i -E "
+            /$grub_quoted_line/ {
+                :remove_flag
+                s/(\"|[[:blank:]]+)(quiet|loglevel=[^[:blank:]\"]*|systemd\.show_status=[^[:blank:]\"]*|(rd\.)?udev\.log_level=[^[:blank:]\"]*|vt\.global_cursor_default=[^[:blank:]\"]*|console=[^[:blank:]\"]*)([[:blank:]]|\"[[:blank:]]*(#.*)?$)/\1\4/
+                t remove_flag
+                s/^($grub_default_line\")[[:blank:]]*/\1/
+                s/[[:blank:]]*(\"[[:blank:]]*(#.*)?$)/ $quiet_flags\1/
+                s/=\" /=\"/
+            }
+        " "$grub_defaults" || return 1
+    elif grep -Eq "$grub_default_line" "$grub_defaults"; then
+        printf '%s\n' "Expected a double-quoted GRUB_CMDLINE_LINUX_DEFAULT in $grub_defaults" >&2
+        return 1
+    else
+        printf '\nGRUB_CMDLINE_LINUX_DEFAULT="%s"\n' "$quiet_flags" |
+            sudo tee -a "$grub_defaults" >/dev/null || return 1
+    fi
+
+    sudo env LC_ALL=C grub-mkconfig -o "$grub_config" &&
+        sudo sed -i -E '/^[[:space:]]*echo[[:space:]]+.*Loading (Linux|initial ramdisk)/s/^/#/' "$grub_config" &&
+        sudo grub-script-check "$grub_config"
 }
 
 finishing_touches() {
@@ -352,8 +384,7 @@ finishing_touches() {
     # set grub timeout to 0
     sudo sed -i -E 's/^#?\s*GRUB_TIMEOUT=.*/GRUB_TIMEOUT=0/' /etc/default/grub
 
-    # regenerate grub
-    sudo grub-mkconfig -o /boot/grub/grub.cfg
+    configure_quiet_grub || error "Error configuring quiet GRUB"
 
     # give the home directory to the user
     sudo chown -R "$USER" "$HOME"
