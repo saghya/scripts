@@ -1,0 +1,32 @@
+#!/bin/sh
+
+case ${BLOCK_BUTTON:-} in
+    1)
+        if command -v dmenu-bluetooth >/dev/null 2>&1; then
+            export DMENU_BLUETOOTH_LAUNCHER='fuzzel --dmenu'
+            exec dmenu-bluetooth
+        fi
+        devices=$(bluetoothctl devices Paired | sed 's/^Device //')
+        [ -n "$devices" ] || exec dunstify -r 5555 "No paired Bluetooth devices"
+        device=$(printf '%s\n' "$devices" | fuzzel --dmenu) || exit 0
+        address=${device%% *}
+        case "$address" in
+            ??:??:??:??:??:??) ;;
+            *) exit 0 ;;
+        esac
+        if bluetoothctl info "$address" | grep -q 'Connected: yes'; then
+            exec bluetoothctl disconnect "$address"
+        fi
+        exec bluetoothctl connect "$address"
+        ;;
+    2)
+        device=$(bluetoothctl devices Connected | cut -d ' ' -f 3- | head -n 1)
+        [ -n "$device" ] || exec dunstify -r 5555 "No bluetooth device connected"
+        exec dunstify -r 5555 "Connected to: $device"
+        ;;
+    '')
+        case $(bluetoothctl show) in
+            *'Powered: yes'*) printf ' ' ;;
+        esac
+        ;;
+esac

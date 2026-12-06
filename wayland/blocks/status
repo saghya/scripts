@@ -1,0 +1,99 @@
+#!/bin/sh
+
+export BLOCK_BUTTON=
+
+read_block() {
+    text=$(timeout -k 0.1s 1s "$1" </dev/null 2>/dev/null) || text=
+    text=$(awk 'NR == 1 { gsub(/\t/, " "); print substr($0, 1, 20); exit }' <<END_TEXT
+$text
+END_TEXT
+    )
+    printf '%s\t%s\n' "$1" "$text"
+}
+
+poll_blocks() {
+    mode=$1 owner=$2
+    shift 2
+    tick=0
+    while kill -0 "$owner" 2>/dev/null; do
+        for spec do
+            name=${spec%:*}
+            interval=${spec#*:}
+            if [ "$tick" -eq 0 ] || { [ "$interval" -gt 0 ] && [ "$((tick % interval))" -eq 0 ]; }; then
+                read_block "$name" &
+            fi
+        done
+        if [ "$mode" = once ]; then
+            wait
+            return
+        fi
+        sleep 1 &
+        wait
+        tick=$((tick + 1))
+    done
+}
+
+case ${1:-} in
+    --status-once) mode=once owner=$$ ;;
+    --status-stream) mode=live owner=${2:-} ;;
+    *) exit 2 ;;
+esac
+case "$owner" in ''|*[!0-9]*) exit 2 ;; esac
+
+set --
+seen=''
+while read -r name interval extra || [ -n "$name" ]; do
+    case "$name" in ''|'#'*) continue ;; esac
+    case "$name" in
+        sb-|*[!a-zA-Z0-9_-]*) echo "Invalid block name: $name" >&2; exit 1 ;;
+        sb-*) ;;
+        *) echo "Invalid block name: $name" >&2; exit 1 ;;
+    esac
+    case "$interval" in
+        ''|*[!0-9]*|0[0-9]*) echo "Invalid interval for $name: $interval" >&2; exit 1 ;;
+    esac
+    case "$extra" in
+        ''|'#'*) ;;
+        *) echo "Unexpected block configuration after $name" >&2; exit 1 ;;
+    esac
+    case " $seen " in
+        *" $name "*) echo "Duplicate block: $name" >&2; exit 1 ;;
+    esac
+    if [ "${#name}" -gt 31 ] || [ "$#" -ge 32 ] || ! [ "$interval" -ge 0 ] || ! command -v "$name" >/dev/null 2>&1; then
+        echo "Cannot load block: $name" >&2
+        exit 1
+    fi
+    set -- "$@" "$name:$interval"
+    seen="$seen $name"
+done < "$(dirname "$0")/blocks.conf"
+
+poll_blocks "$mode" "$owner" "$@" | awk -v mode="$mode" -v order="$*" '
+    BEGIN {
+        n = split(order, names, " ")
+        for (i = 1; i <= n; i++)
+            sub(/:.*/, "", names[i])
+    }
+    function emit(    frame, i) {
+        frame = "\037"
+        for (i = 1; i <= n; i++) {
+            if (i > 1)
+                frame = frame "\t"
+            frame = frame names[i] "\t" value[names[i]]
+        }
+        if (mode == "once" || frame != previous) {
+            print frame
+            fflush()
+            previous = frame
+        }
+    }
+    {
+        tab = index($0, "\t")
+        value[substr($0, 1, tab - 1)] = substr($0, tab + 1)
+        if (mode == "live")
+            emit()
+    }
+    END {
+        if (mode == "once" || previous == "")
+            emit()
+    }
+'

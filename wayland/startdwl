@@ -1,85 +1,10 @@
 #!/bin/sh
 
-scripts=$HOME/.local/scripts
-dwl_build=$HOME/.local/src/dwl
-export BLOCK_BUTTON=
-export PATH="$scripts/wayland:$scripts:$PATH"
-export DWL_BLOCK_ACTION="$scripts/wayland/blocks/block-action"
-
-read_block() {
-    text=$(timeout -k 0.1s 1s /bin/sh "$scripts/$2" </dev/null 2>/dev/null) || text=
-    text=$(awk 'NR == 1 { gsub(/\t/, " "); print substr($0, 1, 20); exit }' <<END_TEXT
-$text
-END_TEXT
-    )
-    # Each worker writes one short update to the shared pipe.
-    printf '%s\t%s\n' "$1" "$text"
-}
-
-poll_blocks() {
-    tick=0
-    while kill -0 "$2" 2>/dev/null; do
-        read_block volume wayland/blocks/sl-volume &
-        if [ "$((tick % 30))" -eq 0 ]; then
-            read_block battery wayland/blocks/sl-battery &
-        fi
-        if [ "$((tick % 15))" -eq 0 ]; then
-            read_block network wayland/blocks/sl-network &
-            read_block bluetooth wayland/blocks/sl-bluetooth &
-        fi
-        if [ "$((tick % 10))" -eq 0 ]; then
-            read_block date wayland/blocks/sl-date &
-            read_block power xorg/blocks/sb-powermenu_icon &
-        fi
-        if [ "$1" = once ]; then
-            wait
-            return
-        fi
-        sleep 1 &
-        wait
-        tick=$((tick + 1))
-    done
-}
-
-render_status() {
-    volume='' battery='' network='' bluetooth='' date='' power='' previous=''
-    frame=$record$tab$tab$tab$tab$tab
-    while IFS= read -r update; do
-        text=${update#*"$tab"}
-        case "${update%%"$tab"*}" in
-            volume) volume=$text ;;
-            battery) battery=$text ;;
-            network) network=$text ;;
-            bluetooth) bluetooth=$text ;;
-            date) date=$text ;;
-            power) power=$text ;;
-        esac
-        frame=$record$volume$tab$battery$tab$network$tab$bluetooth$tab$date$tab$power
-        if [ "$1" = live ] && [ "$frame" != "$previous" ]; then
-            printf '%s\n' "$frame" || return
-            previous=$frame
-        fi
-    done
-    if [ "$1" = once ]; then
-        printf '%s\n' "$frame"
-    fi
-}
-
-status_feed() {
-    tab=$(printf '\t')
-    record=$(printf '\036')
-    poll_blocks "$@" | render_status "$1"
-}
-
-if [ "$#" -eq 1 ] && [ "$1" = --status-once ]; then
-    status_feed once "$$"
-    exit
-fi
-
-if [ "$#" -eq 2 ] && [ "$1" = --status-stream ]; then
-    status_feed live "$2"
-    exit
-fi
+case ${1:-} in
+    --status-once|--status-stream)
+        exec status "$@"
+        ;;
+esac
 
 if [ "$#" -eq 0 ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
     # dwl expands HOME in the shell it starts for this command.
@@ -87,5 +12,10 @@ if [ "$#" -eq 0 ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; the
     set -- -s 'swaybg -i "$HOME/Pictures/Wallpapers/21.jpg" & dunst & foot --server & exec hypridle'
 fi
 
-export DWL_STATUS_FEED="$scripts/wayland/startdwl"
-exec "$dwl_build/dwl" "$@" >/dev/null
+DWL_STATUS_FEED=$(command -v status) || {
+    echo 'startdwl: status missing from PATH' >&2
+    exit 1
+}
+export DWL_STATUS_FEED
+export DWL_BLOCK_ACTION=block-action
+exec dwl "$@" >/dev/null 2>&1

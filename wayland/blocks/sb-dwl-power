@@ -1,0 +1,6 @@
+#!/bin/sh
+
+case ${BLOCK_BUTTON:-} in
+    1) exec fuzzel-powermenu ;;
+    '') printf '   ' ;;
+esac

@@ -1,0 +1,28 @@
+#!/bin/sh
+
+case ${BLOCK_BUTTON:-} in
+    1)
+        exec networkmanager_dmenu --config "${XDG_CONFIG_HOME:-$HOME/.config}/networkmanager-dmenu/fuzzel.ini"
+        ;;
+    2)
+        connection=$(nmcli -t -f name connection show --active | head -n 1)
+        exec dunstify -r 5555 -u 0 "Connected to: $connection"
+        ;;
+    '') ;;
+    *) exit 0 ;;
+esac
+
+routes=$(ip route show default) || exit 0
+while read -r destination via _ dev interface _; do
+    [ "$destination" = default ] && [ "$via" = via ] && [ "$dev" = dev ] && [ -n "$interface" ] || continue
+    read -r state < "/sys/class/net/$interface/operstate" || exit 0
+    if [ "$state" = up ]; then
+        case "$interface" in
+            *en*) printf '  ' ;;
+            *wl*) printf '  ' ;;
+        esac
+    fi
+    break
+done <<ROUTES
+$routes
+ROUTES

@@ -171,6 +171,7 @@ main(int argc, char **argv)
     const char *placeholder = "";
     bool dmenu = false, dmenu0 = false, prompt_only = false;
     bool hide_prompt = false, show_prompt = false, minimal_lines = false;
+    bool pad_width = false;
     bool list_menu;
     char width_arg[48];
     char **args = calloc((size_t)argc + 9, sizeof(*args));
@@ -198,6 +199,10 @@ main(int argc, char **argv)
         /* dmenu-bluetooth requests Fuzzel's default case-insensitive matching. */
         if (strcmp(arg, "-i") == 0)
             continue;
+        if (strcmp(arg, "--pad-width") == 0) {
+            pad_width = true;
+            continue;
+        }
         if (width_option || prompt_option || placeholder_option) {
             char *value = strchr(arg, '=');
             bool separate = value == NULL;
@@ -253,6 +258,9 @@ main(int argc, char **argv)
         }
         if (!minimal_lines)
             args[count++] = "--minimal-lines";
+        /* Leave a column of room when an exact fit clips the rendered text. */
+        if (pad_width)
+            width++;
         snprintf(width_arg, sizeof(width_arg), "--width=%zu", width ? width : 1);
         args[count++] = width_arg;
     }

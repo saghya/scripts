@@ -1,0 +1,29 @@
+#!/bin/sh
+
+button=${BLOCK_BUTTON:-}
+case "$button" in ''|2) ;; *) exit 0 ;; esac
+
+batfile=/sys/class/power_supply/BAT0/capacity
+acfile=/sys/class/power_supply/AC/online
+[ -r "$batfile" ] && read -r battery < "$batfile" || exit 0
+
+if [ "$button" = 2 ]; then
+    exec dunstify -r 5555 -u 0 -t 1000 "Battery at $battery%"
+fi
+
+ac=0
+[ -r "$acfile" ] && read -r ac < "$acfile"
+if [ "$ac" -eq 1 ]; then
+    icon=
+elif [ "$battery" -lt 20 ]; then
+    icon=
+elif [ "$battery" -lt 40 ]; then
+    icon=
+elif [ "$battery" -lt 60 ]; then
+    icon=
+elif [ "$battery" -lt 80 ]; then
+    icon=
+else
+    icon=
+fi
+printf ' %s %s%%' "$icon" "$battery"

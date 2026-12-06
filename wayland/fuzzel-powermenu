@@ -9,10 +9,10 @@ OPTIONS="Cancel
 SELECTED=$(printf '%s\n' "$OPTIONS" | "$HOME/.local/scripts/wayland/helpers/fuzzel" --dmenu)
 
 case "$SELECTED" in
-    " Shutdown") systemctl poweroff ;;
-    " Reboot") systemctl reboot ;;
-    " Sleep") systemctl suspend ;;
-    " Hibernate") systemctl hibernate ;;
+    " Shutdown") systemctl --no-wall poweroff ;;
+    " Reboot") systemctl --no-wall reboot ;;
+    " Sleep") systemctl --no-wall suspend ;;
+    " Hibernate") systemctl --no-wall hibernate ;;
     " Lock") hyprlock ;;
     *) exit ;;
 esac
