@@ -2,7 +2,7 @@
 
 error() { printf "%s\n" "$1" >> ~/.install-errors.log; }
 
-common_packages="base-devel clang gdb python ntfs-3g openssh xdg-utils man-db man-pages
+common_packages="base-devel pacman-contrib clang gdb python ntfs-3g openssh xdg-utils man-db man-pages
     polkit acpid pipewire pipewire-pulse pipewire-alsa pavucontrol pamixer wget udiskie
     alacritty noto-fonts noto-fonts-cjk noto-fonts-extra noto-fonts-emoji
     ttf-jetbrains-mono-nerd ttf-jetbrains-mono ttf-ubuntu-font-family dunst dash zsh
@@ -104,6 +104,7 @@ packages() {
         error "Error installing yay"
     fi
 
+    yay -Y --cleanafter --save || error "Error enabling Yay build cleanup"
     install_yay_packages "$common_aur_packages"
 }
 
@@ -251,6 +252,8 @@ laptop() {
 }
 
 services() {
+    sudo systemctl enable paccache.timer || error "Error enabling paccache.timer"
+
     # acpi events
     sudo systemctl enable acpid.service
     if install_xorg; then
