@@ -1,0 +1,3 @@
+#!/bin/sh
+
+DMENU_BLUETOOTH_LAUNCHER='fuzzel-fit --dmenu' exec dmenu-bluetooth

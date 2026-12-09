@@ -6,7 +6,7 @@ OPTIONS="Cancel
  Sleep
  Hibernate
  Lock"
-SELECTED=$(printf '%s\n' "$OPTIONS" | "$HOME/.local/scripts/wayland/helpers/fuzzel" --dmenu)
+SELECTED=$(printf '%s\n' "$OPTIONS" | fuzzel-fit --dmenu)
 
 case "$SELECTED" in
     " Shutdown") systemctl --no-wall poweroff ;;

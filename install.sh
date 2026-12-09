@@ -372,6 +372,8 @@ finishing_touches() {
                "Exec=startdwl"           \
                "Type=Application"        |
         sudo tee /usr/share/wayland-sessions/dwl.desktop
+
+        make -C "$HOME/.local/scripts/wayland/helpers" || error "Error building fuzzel-fit"
     fi
 
     # default text editor

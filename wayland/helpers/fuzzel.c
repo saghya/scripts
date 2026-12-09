@@ -36,28 +36,37 @@ same_file(const struct stat *a, const struct stat *b)
     return a->st_dev == b->st_dev && a->st_ino == b->st_ino;
 }
 
-static char *
-find_fuzzel(const char *self)
+static const char default_path[] = "/usr/local/bin:/usr/bin:/bin";
+
+static void
+run_with_fuzzel(char *location, char **command)
 {
-    struct stat helper, launcher;
     const char *path = getenv("PATH");
-    char *location = realpath("/proc/self/exe", NULL);
-    char *launcher_path;
-    bool has_launcher;
+    char *prefix, *helper_path;
 
-    if (!location)
-        location = realpath(self, NULL);
-    if (!location || stat(location, &helper) < 0)
-        die("fuzzel helper: identify executable");
     *strrchr(location, '/') = '\0';
-    launcher_path = join(location, "/fuzzel");
-    has_launcher = stat(launcher_path, &launcher) == 0;
-    free(launcher_path);
-    free(location);
-    if (!path)
-        path = "/usr/local/bin:/usr/bin:/bin";
+    prefix = join(location, "/helpers:");
+    helper_path = join(prefix, path ? path : default_path);
+    if (setenv("PATH", helper_path, 1) < 0)
+        die("fuzzel-fit: set PATH");
+    free(prefix);
+    free(helper_path);
+    execvp(command[0], command);
+    die("fuzzel-fit: run command");
+}
 
-    /* PATH can lead back to the helper or to the launcher beside it. */
+static char *
+find_fuzzel(const char *location)
+{
+    struct stat helper;
+    const char *path = getenv("PATH");
+
+    if (stat(location, &helper) < 0)
+        die("fuzzel-fit: identify executable");
+    if (!path)
+        path = default_path;
+
+    /* Skip aliases that resolve to this executable. */
     while (path) {
         const char *next = strchr(path, ':');
         size_t length = next ? (size_t)(next - path) : strlen(path);
@@ -72,7 +81,6 @@ find_fuzzel(const char *self)
         path = next ? next + 1 : NULL;
         if (stat(candidate, &info) == 0 && S_ISREG(info.st_mode)
                 && !same_file(&info, &helper)
-                && (!has_launcher || !same_file(&info, &launcher))
                 && access(candidate, X_OK) == 0)
             return candidate;
         free(candidate);
@@ -128,7 +136,7 @@ columns(const char *text, size_t length, bool trim)
 }
 
 static size_t
-prepare_input(int separator)
+prepare_input(void)
 {
     FILE *input = tmpfile();
     char *line = NULL;
@@ -139,13 +147,13 @@ prepare_input(int separator)
         die("fuzzel helper: temporary input file");
 
     /* Use the original bytes for selection and only measure the display text. */
-    while ((length = getdelim(&line, &capacity, separator, stdin)) >= 0) {
+    while ((length = getline(&line, &capacity, stdin)) >= 0) {
         size_t size = (size_t)length;
         size_t entry_width;
 
         if (fwrite(line, 1, size, input) != size)
             die("fuzzel helper: write menu input");
-        if (size && (unsigned char)line[size - 1] == separator)
+        if (size && line[size - 1] == '\n')
             size--;
         entry_width = columns(line, size, true);
         if (entry_width > width)
@@ -166,29 +174,39 @@ prepare_input(int separator)
 int
 main(int argc, char **argv)
 {
-    const char *output = getenv("DWL_MENU_OUTPUT");
     const char *prompt = "> ";
     const char *placeholder = "";
-    bool dmenu = false, dmenu0 = false, prompt_only = false;
-    bool hide_prompt = false, show_prompt = false, minimal_lines = false;
+    bool dmenu = false;
+    bool hide_prompt = false, show_prompt = false;
     bool pad_width = false;
-    bool list_menu;
     char width_arg[48];
-    char **args = calloc((size_t)argc + 9, sizeof(*args));
+    char *location;
+    char **args;
     size_t count = 0;
 
+    location = realpath("/proc/self/exe", NULL);
+    if (!location)
+        location = realpath(argv[0], NULL);
+    if (!location)
+        die("fuzzel-fit: identify executable");
+    if (argc > 1 && strcmp(argv[1], "--with-fuzzel") == 0) {
+        if (argc < 3) {
+            fputs("Usage: fuzzel-fit --with-fuzzel command [args...]\n", stderr);
+            free(location);
+            return 2;
+        }
+        run_with_fuzzel(location, argv + 2);
+    }
+
+    args = calloc((size_t)argc + 4, sizeof(*args));
     if (!args)
         die("fuzzel helper: calloc");
-    args[count++] = find_fuzzel(argv[0]);
+    args[count++] = find_fuzzel(location);
+    free(location);
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-d") == 0 || strcmp(argv[i], "--dmenu") == 0)
             dmenu = true;
-        if (strcmp(argv[i], "--dmenu0") == 0)
-            dmenu0 = true;
-        if (option_is(argv[i], "--prompt-only"))
-            prompt_only = true;
     }
-    list_menu = (dmenu || dmenu0) && !prompt_only;
 
     for (int i = 1; i < argc; i++) {
         char *arg = argv[i];
@@ -196,9 +214,6 @@ main(int argc, char **argv)
         bool prompt_option = option_is(arg, "-p") || option_is(arg, "--prompt");
         bool placeholder_option = option_is(arg, "--placeholder");
 
-        /* dmenu-bluetooth requests Fuzzel's default case-insensitive matching. */
-        if (strcmp(arg, "-i") == 0)
-            continue;
         if (strcmp(arg, "--pad-width") == 0) {
             pad_width = true;
             continue;
@@ -212,7 +227,7 @@ main(int argc, char **argv)
                 return EXIT_FAILURE;
             }
             value = separate ? argv[i] : value + 1;
-            if (width_option && list_menu)
+            if (width_option && dmenu)
                 continue;
             if (prompt_option)
                 prompt = value;
@@ -226,26 +241,15 @@ main(int argc, char **argv)
 
         hide_prompt |= strcmp(arg, "--hide-prompt") == 0;
         show_prompt |= strcmp(arg, "--override=main.hide-prompt=no") == 0;
-        minimal_lines |= strcmp(arg, "--minimal-lines") == 0;
         args[count++] = arg;
     }
 
-    if (output && *output) {
-        const char *anchor = getenv("DWL_MENU_ANCHOR");
-        const char *margin = getenv("DWL_MENU_MARGIN");
-
-        args[count++] = "--override=main.namespace=dwl-status-menu";
-        args[count++] = join("--override=main.output=", output);
-        args[count++] = join("--anchor=", anchor ? anchor : "top-right");
-        args[count++] = join("--x-margin=", margin ? margin : "0");
-        args[count++] = "--y-margin=0";
-    }
-    if (list_menu) {
+    if (dmenu) {
         size_t width, input_width;
 
         if (!setlocale(LC_CTYPE, "C.UTF-8"))
             setlocale(LC_CTYPE, "");
-        width = prepare_input(dmenu0 ? '\0' : '\n');
+        width = prepare_input();
         if (width && !hide_prompt && !show_prompt) {
             args[count++] = "--hide-prompt";
             hide_prompt = true;
@@ -256,8 +260,7 @@ main(int argc, char **argv)
             if (input_width > width)
                 width = input_width;
         }
-        if (!minimal_lines)
-            args[count++] = "--minimal-lines";
+        args[count++] = "--minimal-lines";
         /* Leave a column of room when an exact fit clips the rendered text. */
         if (pad_width)
             width++;

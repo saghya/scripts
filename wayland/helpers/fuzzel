@@ -1,12 +1,1 @@
-#!/bin/sh
-
-case "$0" in
-    */*) helper_dir=${0%/*} ;;
-    *) helper_dir=$(dirname "$(command -v "$0")") ;;
-esac
-
-if [ ! -x "$helper_dir/fuzzel-bin" ]; then
-    (CDPATH='' cd "$helper_dir" && make -s fuzzel-bin) >&2 || exit 1
-fi
-
-exec "$helper_dir/fuzzel-bin" "$@"
+../fuzzel-fit

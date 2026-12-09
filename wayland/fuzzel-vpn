@@ -35,8 +35,6 @@ if [ -z "$profiles" ]; then
     exit 1
 fi
 
-fuzzel="$HOME/.local/scripts/wayland/helpers/fuzzel"
-
 entries=$(printf '%s\n' "$profiles" | while IFS= read -r profile; do
     if systemctl is-active --quiet "wg-quick@$profile"; then
         printf '%s (connected)\n' "$profile"
@@ -46,7 +44,7 @@ entries=$(printf '%s\n' "$profiles" | while IFS= read -r profile; do
 done)
 
 choice=$(printf '%s\n' "$entries" |
-    "$fuzzel" --dmenu --only-match --pad-width \
+    fuzzel-fit --dmenu --only-match --pad-width \
         --override=main.hide-prompt=no --prompt="Toggle VPN: ") || exit 0
 if ! printf '%s\n' "$entries" | grep -Fxq -- "$choice"; then
     exit 0
