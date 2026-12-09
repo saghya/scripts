@@ -16,7 +16,7 @@ xorg_packages="xorg-server xorg-xwininfo xorg-xinit xorg-xprop xorg-xrandr xorg-
     xclip xdotool xbindkeys xterm feh maim picom xorg-xset xss-lock"
 
 wayland_packages="wayland wayland-protocols wlroots0.20 scenefx foot fuzzel wl-clipboard fcft
-    pixman tllist hypridle hyprlock nwg-look swaybg grim slurp imv yazi"
+    pixman tllist hypridle hyprlock nwg-look swaybg grim slurp imv yazi libx11"
 
 common_aur_packages="breeze-snow-cursor-theme htop-vim dashbinsh networkmanager-dmenu-git
     dmenu-bluetooth catppuccin-gtk-theme-mocha kvantum-theme-catppuccin-git
@@ -173,6 +173,28 @@ git_packages() {
             sudo make install
         else
             error "Error installing dwl"
+        fi
+
+        # slstatus
+        if git clone https://git.suckless.org/slstatus ~/.local/src/slstatus; then
+            cd ~/.local/src/slstatus &&
+            printf "%s\n"                                           \
+                   "const unsigned int interval = 10000;"           \
+                   "static const char unknown_str[] = \"\";"        \
+                   "#define MAXLEN 2048"                            \
+                   ""                                               \
+                   "static const struct arg args[] = {"             \
+                   "    { run_command, \"%s\", \"sl-battery\" },"   \
+                   "    { run_command, \"%s\", \"sl-bluetooth\" }," \
+                   "    { run_command, \"%s\", \"sl-network\" },"   \
+                   "    { run_command, \"%s\", \"sl-vpn\" },"       \
+                   "    { run_command, \"%s\", \"sl-date\" },"      \
+                   "};"                                             \
+                   "" > config.def.h &&
+            make &&
+            sudo make install || error "Error installing slstatus"
+        else
+            error "Error installing slstatus"
         fi
     fi
 
