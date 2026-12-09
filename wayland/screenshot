@@ -1,0 +1,28 @@
+#!/bin/sh
+
+case "${1:-}" in
+    full)
+        prefix=full
+        set --
+        ;;
+    area)
+        geometry=$(slurp) || exit 0
+        [ -n "$geometry" ] || exit 0
+        prefix=selected
+        set -- -g "$geometry"
+        ;;
+    *)
+        printf '%s\n' 'Usage: screenshot {full|area}' >&2
+        exit 2
+        ;;
+esac
+
+timestamp=$(date '+%y%m%d-%H%M-%S') || exit 1
+file=$(mktemp "/tmp/pic-$prefix-$timestamp-XXXXXX.png") || exit 1
+if ! grim "$@" "$file"; then
+    rm -f -- "$file"
+    exit 1
+fi
+
+wl-copy --type image/png < "$file" &&
+    notify-send -t 1000 "Screenshot saved to /tmp"
