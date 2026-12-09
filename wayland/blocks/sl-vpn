@@ -1,0 +1,6 @@
+#!/bin/sh
+
+if systemctl --quiet is-active 'wg-quick@*.service' 2>/dev/null; then
+    printf '  '
+fi
+
